@@ -15,7 +15,13 @@
 //                               <id>.out under $MAKEFUN_OUTPUT_DIR
 //                               (default /output)
 
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 const LF = 0x0a;
@@ -77,13 +83,24 @@ function main(): void {
 
   const inputDir = process.env.MAKEFUN_INPUT_DIR ?? "/input";
   const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-  for (const name of readdirSync(inputDir)) {
-    if (!name.endsWith(".in")) {
-      continue;
-    }
+  // The grader hands over an empty, writable output directory, but a local
+  // run may point at one that does not exist yet.
+  mkdirSync(outputDir, { recursive: true });
+  // Sort the entries so a multi-case run is deterministic, and take only
+  // regular files: a directory that happens to end in .in is not a case.
+  const entries = readdirSync(inputDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".in"))
+    .map((entry) => entry.name)
+    .sort();
+  for (const name of entries) {
     const data = readFileSync(join(inputDir, name));
     const outName = name.slice(0, -".in".length) + ".out";
-    writeFileSync(join(outputDir, outName), reverseLines(data));
+    const outPath = join(outputDir, outName);
+    writeFileSync(outPath, reverseLines(data), { mode: 0o644 });
+    // The mode above only applies to a newly created file, and a strict
+    // umask can still narrow it; the grader reads the output as another
+    // user, so make readability explicit.
+    chmodSync(outPath, 0o644);
   }
 }
 
