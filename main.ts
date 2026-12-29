@@ -39,8 +39,15 @@ function reverseLines(data: Buffer): Buffer {
     starts.pop();
   }
 
-  const newline = Buffer.from([LF]);
-  const pieces: Buffer[] = [];
+  // The output holds exactly the input's bytes rearranged, plus one LF
+  // when the input's last line had no terminator of its own. Allocating
+  // that single buffer up front and copying each line into place keeps a
+  // million-line input to one allocation instead of a two-million-piece
+  // concatenation.
+  const out = Buffer.alloc(
+    data.length + (data[data.length - 1] === LF ? 0 : 1),
+  );
+  let pos = 0;
   for (let k = starts.length - 1; k >= 0; k--) {
     const start = starts[k];
     let end: number;
@@ -52,10 +59,12 @@ function reverseLines(data: Buffer): Buffer {
     } else {
       end = data.length;
     }
-    pieces.push(data.subarray(start, end));
-    pieces.push(newline);
+    data.copy(out, pos, start, end);
+    pos += end - start;
+    out[pos] = LF;
+    pos += 1;
   }
-  return Buffer.concat(pieces);
+  return out;
 }
 
 function main(): void {
